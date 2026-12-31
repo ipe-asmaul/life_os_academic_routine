@@ -1,0 +1,6 @@
+<resources>
+    <color name="navy">#0B1020</color>
+    <style name="Theme.LifeOS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/navy</item>
+    </style>
+</resources>
