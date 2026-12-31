@@ -38,7 +38,8 @@ data class WeeklyOverrideEntity(@PrimaryKey val date: Long, val subjects: String
 @Entity(tableName = "exam", indices = [Index("date")])
 data class ExamEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val subject: String, val title: String, val date: Long
+    val subject: String, val title: String, val date: Long,
+    val startMinute: Int?, val durationMinutes: Int?, val location: String, val notes: String
 )
 
 @Entity(

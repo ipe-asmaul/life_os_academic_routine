@@ -71,7 +71,9 @@ data class DaySchedule(
 
 data class Exam(
     val id: Long, val subject: String, val title: String, val date: LocalDate,
-    val topics: List<Topic>
+    val topics: List<Topic>,
+    val start: LocalTime? = null, val durationMinutes: Int? = null,
+    val location: String = "", val notes: String = ""
 )
 
 data class Topic(val id: Long, val name: String, val done: Boolean = false, val estimatedMinutes: Int = 60)

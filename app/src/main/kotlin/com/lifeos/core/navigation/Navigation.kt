@@ -27,6 +27,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.lifeos.feature.dashboard.DashboardScreen
+import com.lifeos.feature.planner.PlannerScreen
+import com.lifeos.feature.routine.RoutineScreen
 import com.lifeos.feature.settings.SettingsScreen
 
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
@@ -61,8 +63,8 @@ fun LifeOsNavigation() {
     }) { padding ->
         NavHost(nav, startDestination = Destination.HOME.route, modifier = Modifier.padding(padding)) {
             composable("home") { DashboardScreen() }
-            composable("routine") { NotBuilt("Routine editing arrives in Phase 2.") }
-            composable("planner") { NotBuilt("Weekly focus and CT planning screens arrive in Phases 2 and 3.") }
+            composable("routine") { RoutineScreen() }
+            composable("planner") { PlannerScreen() }
             composable("notifications") { NotBuilt("Reminders are not active yet. They arrive in Phase 4.") }
             composable("settings") { SettingsScreen() }
         }

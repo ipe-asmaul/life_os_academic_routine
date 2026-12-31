@@ -13,8 +13,21 @@ android {
         applicationId = "com.lifeos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+    // Fixed key so a newer build installs over the old one and keeps its data.
+    signingConfigs {
+        // The key file is not in git. CI restores it from a repository secret.
+        getByName("debug") {
+            val key = file("debug.keystore")
+            if (key.exists()) {
+                storeFile = key
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

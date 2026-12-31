@@ -33,7 +33,8 @@ class RoomPlannerRepository @Inject constructor(private val db: LifeOsDatabase) 
             val byExam = topics.groupBy { it.examId }
             exams.map { e ->
                 Exam(e.id, e.subject, e.title, LocalDate.ofEpochDay(e.date),
-                    byExam[e.id].orEmpty().map { Topic(it.id, it.name, it.done, it.estimatedMinutes) })
+                    byExam[e.id].orEmpty().map { Topic(it.id, it.name, it.done, it.estimatedMinutes) },
+                    e.startMinute?.let(::time), e.durationMinutes, e.location, e.notes)
             }
         }
         val edits = dao.edits().map { rows ->
@@ -57,7 +58,8 @@ class RoomPlannerRepository @Inject constructor(private val db: LifeOsDatabase) 
     )
 
     override suspend fun seedIfEmpty() = db.withTransaction {
-        if (dao.routineCount() > 0) return@withTransaction
+        // Courses are never deleted, so this stays true after the user removes routines or classes.
+        if (dao.courseCount() > 0) return@withTransaction
         dao.insertCourses(SeedData.classes.map { it.courseCode }.distinct().map { CourseEntity(it, "") })
         dao.insertClasses(SeedData.classes.map {
             ClassSlotEntity(it.id, it.courseCode, it.detail, it.day.value, minutes(it.start), minutes(it.end))
@@ -65,6 +67,32 @@ class RoomPlannerRepository @Inject constructor(private val db: LifeOsDatabase) 
         dao.insertRoutines(SeedData.routines.map { it.toEntity() })
         dao.insertFocus(SeedData.focus.map { WeeklyFocusEntity(it.day.value, it.subjects.joinToString("\n"), it.enabled) })
     }
+
+    override suspend fun saveClass(slot: ClassSlot) = db.withTransaction {
+        dao.insertCourses(listOf(CourseEntity(slot.courseCode, slot.courseName)))
+        dao.putClass(ClassSlotEntity(slot.id, slot.courseCode, slot.detail, slot.day.value, minutes(slot.start), minutes(slot.end)))
+    }
+
+    override suspend fun deleteClass(id: Long) = dao.deleteClass(id)
+    override suspend fun saveRoutine(routine: Routine) = dao.putRoutine(routine.toEntity())
+    override suspend fun deleteRoutine(id: Long) = dao.deleteRoutine(id)
+    override suspend fun saveFocus(focus: FocusDefault) =
+        dao.insertFocus(listOf(WeeklyFocusEntity(focus.day.value, focus.subjects.joinToString("\n"), focus.enabled)))
+    override suspend fun saveOverride(override: FocusOverride) =
+        dao.putOverride(WeeklyOverrideEntity(override.date.toEpochDay(), override.subjects.joinToString("\n")))
+    override suspend fun deleteOverride(date: LocalDate) = dao.deleteOverride(date.toEpochDay())
+
+    override suspend fun addExam(exam: Exam) = db.withTransaction {
+        val id = dao.insertExam(
+            ExamEntity(0, exam.subject, exam.title, exam.date.toEpochDay(), exam.start?.let(::minutes),
+                exam.durationMinutes, exam.location, exam.notes)
+        )
+        dao.insertTopics(exam.topics.map { ExamTopicEntity(0, id, it.name, it.done, it.estimatedMinutes) })
+    }
+
+    override suspend fun moveExam(id: Long, date: LocalDate) = dao.moveExam(id, date.toEpochDay())
+    override suspend fun deleteExam(id: Long) = dao.deleteExam(id)
+    override suspend fun setTopicDone(id: Long, done: Boolean) = dao.setTopicDone(id, done)
 
     private fun split(value: String) = value.lines().filter { it.isNotBlank() }
     private fun time(minute: Int): LocalTime = LocalTime.of(minute / 60, minute % 60)

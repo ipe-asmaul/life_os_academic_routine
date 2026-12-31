@@ -3,6 +3,7 @@ package com.lifeos.data.di
 import android.content.Context
 import androidx.room.Room
 import com.lifeos.data.local.LifeOsDatabase
+import com.lifeos.data.local.MIGRATION_1_2
 import com.lifeos.data.repository.RoomPlannerRepository
 import com.lifeos.domain.repository.PlannerRepository
 import dagger.Binds
@@ -24,5 +25,5 @@ abstract class RepositoryModule {
 object DatabaseModule {
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): LifeOsDatabase =
-        Room.databaseBuilder(context, LifeOsDatabase::class.java, "lifeos.db").build()
+        Room.databaseBuilder(context, LifeOsDatabase::class.java, "lifeos.db").addMigrations(MIGRATION_1_2).build()
 }

@@ -23,4 +23,17 @@ interface PlannerRepository {
     suspend fun setStatus(key: String, date: LocalDate, status: Status?)
     suspend fun saveEdit(edit: DayEdit)
     suspend fun seedIfEmpty()
+
+    /** An id of 0 creates a new row. */
+    suspend fun saveClass(slot: ClassSlot)
+    suspend fun deleteClass(id: Long)
+    suspend fun saveRoutine(routine: Routine)
+    suspend fun deleteRoutine(id: Long)
+    suspend fun saveFocus(focus: FocusDefault)
+    suspend fun saveOverride(override: FocusOverride)
+    suspend fun deleteOverride(date: LocalDate)
+    suspend fun addExam(exam: Exam)
+    suspend fun moveExam(id: Long, date: LocalDate)
+    suspend fun deleteExam(id: Long)
+    suspend fun setTopicDone(id: Long, done: Boolean)
 }

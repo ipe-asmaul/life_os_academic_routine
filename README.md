@@ -7,7 +7,7 @@ Offline-first academic planner for Android (Kotlin, Compose, Room, Hilt).
 | Part | State |
 |---|---|
 | Scheduling engine, weekly overrides, CT preparation planner, reminder dates, prayer calculator (`:domain`) | Written; 16 unit tests pass (Kotlin 2.0.21) |
-| Android app (`:app`): theme, navigation, database, seed data, Home dashboard, prayer location and theme settings | Written; **not yet compiled** |
+| Android app (`:app`) | 0.1.0 built on GitHub; 0.2.0 **not yet compiled** |
 
 ## Build
 
@@ -36,21 +36,10 @@ Command line: `./gradlew :domain:test :app:assembleDebug` (JDK 17+ and Android S
   weekly focus 60 min on days ending at 4 PM or later, otherwise 90; daily CT capacity 4 h Thu/Fri,
   1 h Sat/Tue, 2 h other days; Karachi method with Hanafi Asr.
 
-## Database
+## Database and what is left
 
-Version 1: course, class_slot, routine, weekly_focus, weekly_override, exam, exam_topic, day_edit, completion.
-Prayer settings are in DataStore. Tables for study sessions, academic events, notification records and
-wallpaper settings will be added with their phases, each with a Room migration.
-
-## Not built yet
-
-- Home: task editing, quick actions, study hours, DEMO preview of CT notifications.
-- Phase 2: routine, timetable and weekly-focus editing screens.
-- Phase 3: CT and topic entry.
-- Phase 4: notifications and alarms.
-- Phase 5: wallpaper.
-- Phase 6: calendar; more prayer options (high-latitude rule, time zone, minute adjustments, location permission).
-- Phase 7: analytics, study timer, backup/restore, UI and database tests.
+Schema version 2 (migration 1 to 2 adds CT time, duration, location and notes).
+See PROGRESS.md for what is built and what remains.
 
 ## Android restrictions that shape later phases
 
