@@ -2,6 +2,10 @@ package com.lifeos
 
 import android.content.Context
 import com.lifeos.domain.Entry
+import com.lifeos.domain.Kind
+import com.lifeos.domain.Prayer
+import com.lifeos.domain.Routine
+import com.lifeos.domain.Upgrade
 import com.lifeos.domain.Seed
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -18,11 +22,15 @@ class Store(context: Context) {
         return (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
             val days = o.getJSONArray("days")
-            Entry(
+            val entry = Entry(
                 o.getLong("id"), o.getString("title"), o.getString("detail"),
                 LocalTime.parse(o.getString("start")), LocalTime.parse(o.getString("end")),
                 (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
                 o.getBoolean("notify"), o.getInt("before")
+            )
+            if (!o.has("kind")) Upgrade.from1(entry) else entry.copy(
+                kind = Kind.valueOf(o.getString("kind")),
+                follows = if (o.has("follows")) Prayer.valueOf(o.getString("follows")) else null
             )
         }
     }
@@ -35,9 +43,22 @@ class Store(context: Context) {
                     .put("start", e.start.toString()).put("end", e.end.toString())
                     .put("days", JSONArray(e.days.map { it.value }))
                     .put("notify", e.notify).put("before", e.remindBefore)
+                    .put("kind", e.kind.name).put("follows", e.follows?.name)
             )
         }
         prefs.edit().putString("entries", array.toString()).apply()
+    }
+
+    fun prayerTimes(): Map<Prayer, LocalTime> = Prayer.values().associateWith { p ->
+        prefs.getString("prayer_${p.name}", null)?.let(LocalTime::parse) ?: p.default
+    }
+
+    /** Saves the times and moves the linked activities with them. */
+    fun savePrayerTimes(times: Map<Prayer, LocalTime>) {
+        save(Routine.applyPrayerTimes(entries(), prayerTimes(), times))
+        val editor = prefs.edit()
+        times.forEach { editor.putString("prayer_${it.key.name}", it.value.toString()) }
+        editor.apply()
     }
 
     var autoWallpaper: Boolean

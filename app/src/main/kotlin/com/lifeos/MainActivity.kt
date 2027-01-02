@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.lifeos.domain.Entry
+import com.lifeos.domain.Kind
+import com.lifeos.domain.Prayer
 import com.lifeos.domain.Routine
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -61,6 +63,7 @@ private fun RoutineScreen() {
     var day by remember { mutableStateOf(LocalDate.now(Sync.zone).dayOfWeek) }
     var auto by remember { mutableStateOf(store.autoWallpaper) }
     var editing by remember { mutableStateOf<Entry?>(null) }
+    var tab by remember { mutableIntStateOf(0) }
 
     fun refresh() = scope.launch {
         val error = withContext(Dispatchers.IO) { Sync.run(context) }
@@ -84,23 +87,51 @@ private fun RoutineScreen() {
             Text("Auto wallpaper  ")
             Switch(auto, { auto = it; store.autoWallpaper = it; store.applied = null; refresh() })
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            week.forEach { d -> FilterChip(d == day, { day = d }, label = { Text(d.short()) }) }
+        TabRow(tab) {
+            listOf("Routine", "Classes", "Prayer times").forEachIndexed { i, name ->
+                Tab(tab == i, { tab = i }, text = { Text(name, maxLines = 1) })
+            }
         }
-        Button(
-            { editing = Entry(0, "", "", LocalTime.of(14, 0), LocalTime.of(15, 0), setOf(day), true, 10) }
-        ) { Text("Add") }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(entries.filter { day in it.days }.sortedBy { it.start }, key = { it.id }) { e ->
-                Column(Modifier.fillMaxWidth().clickable { editing = e }.padding(vertical = 10.dp)) {
-                    Text(e.title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "${e.start} – ${e.end}" + (if (e.detail.isBlank()) "" else " · ${e.detail}") +
-                            if (e.notify) "" else " · muted",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        when (tab) {
+            0 -> {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    week.forEach { d -> FilterChip(d == day, { day = d }, label = { Text(d.short()) }) }
                 }
-                HorizontalDivider()
+                Button({
+                    editing = Entry(0, "", "", LocalTime.of(14, 0), LocalTime.of(15, 0), setOf(day), true, 10)
+                }) { Text("Add activity") }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    val date = generateSequence(LocalDate.now(Sync.zone)) { it.plusDays(1) }.first { it.dayOfWeek == day }
+                    items(Routine.forDate(entries, date), key = { it.id }) { shown ->
+                        val stored = entries.first { it.id == shown.id }
+                        EntryRow(shown, if (shown.start != stored.start) " · moved from ${stored.start}" else "") {
+                            editing = stored
+                        }
+                    }
+                }
+            }
+            1 -> {
+                Button({
+                    editing = Entry(0, "", "", LocalTime.of(9, 0), LocalTime.of(9, 50), setOf(day), true, 10, Kind.CLASS)
+                }) { Text("Add class") }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    week.forEach { d ->
+                        val classes = entries.filter { it.kind == Kind.CLASS && d in it.days }.sortedBy { it.start }
+                        item(key = "day-$d") {
+                            Text(
+                                d.name.lowercase().replaceFirstChar { it.uppercase() } + if (classes.isEmpty()) " · no classes" else "",
+                                Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        items(classes, key = { "$d-${it.id}" }) { c -> EntryRow(c, "") { editing = c } }
+                    }
+                }
+            }
+            else -> PrayerTimes(store) {
+                entries = store.entries()
+                refresh()
+                Toast.makeText(context, "Routine updated", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -120,6 +151,44 @@ private fun RoutineScreen() {
 }
 
 @Composable
+private fun EntryRow(e: Entry, note: String, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
+        Text(e.title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            "${e.start} – ${e.end}" + (if (e.detail.isBlank()) "" else " · ${e.detail}") +
+                (if (e.notify) "" else " · muted") + note,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun PrayerTimes(store: Store, onSaved: () -> Unit) {
+    var texts by remember { mutableStateOf(store.prayerTimes().mapValues { it.value.toString() }) }
+    val parsed = texts.mapValues { parse(it.value) }
+    val times = if (parsed.values.any { it == null }) null else parsed.mapValues { it.value!! }
+    val ordered = times != null && Routine.inOrder(times)
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Use 24-hour time. Prayers and the activities linked to them move to match. Classes do not move.",
+            Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Prayer.values().forEach { p ->
+            OutlinedTextField(
+                texts.getValue(p), { texts = texts + (p to it) }, Modifier.fillMaxWidth(),
+                label = { Text(p.label) }, singleLine = true, isError = parsed.getValue(p) == null
+            )
+        }
+        if (times != null && !ordered) {
+            Text("Each time must be later than the one above it.", color = MaterialTheme.colorScheme.error)
+        }
+        Button({ store.savePrayerTimes(times!!); onSaved() }, enabled = ordered) { Text("Save prayer times") }
+    }
+}
+
+@Composable
 private fun EditDialog(
     initial: Entry, all: List<Entry>, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (Entry) -> Unit
 ) {
@@ -131,18 +200,22 @@ private fun EditDialog(
     var notify by remember { mutableStateOf(initial.notify) }
     var before by remember { mutableStateOf(initial.remindBefore.toString()) }
     var confirm by remember { mutableStateOf(false) }
+    var follows by remember { mutableStateOf(initial.follows) }
 
     val start = parse(from)
     val end = parse(to)
     val minutes = before.toIntOrNull()?.takeIf { it in 0..180 }
     val result = if (title.isNotBlank() && days.isNotEmpty() && start != null && end != null && start < end && minutes != null)
-        initial.copy(title = title.trim(), detail = detail.trim(), start = start, end = end, days = days, notify = notify, remindBefore = minutes)
+        initial.copy(title = title.trim(), detail = detail.trim(), start = start, end = end, days = days, notify = notify, remindBefore = minutes, follows = follows)
     else null
     val clash = result?.let { Routine.overlapping(all, it) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id == 0L) "Add activity" else "Edit activity") },
+        title = {
+            val what = if (initial.kind == Kind.CLASS) "class" else "activity"
+            Text(if (initial.id == 0L) "Add $what" else "Edit $what")
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Name") }, singleLine = true)
@@ -153,13 +226,23 @@ private fun EditDialog(
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     week.forEach { d -> FilterChip(d in days, { days = if (d in days) days - d else days + d }, label = { Text(d.short()) }) }
                 }
+                if (initial.kind != Kind.CLASS) {
+                    Text("Moves with prayer time")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(follows == null, { follows = null }, label = { Text("None") })
+                        Prayer.values().forEach { p -> FilterChip(follows == p, { follows = p }, label = { Text(p.label) }) }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(notify, { notify = it })
                     Text("  Notifications")
                 }
                 OutlinedTextField(before, { before = it }, label = { Text("Also remind minutes before (0 = off)") },
                     singleLine = true, isError = minutes == null)
-                if (clash != null) Text("Overlaps ${clash.title} (${clash.start} – ${clash.end})", color = MaterialTheme.colorScheme.error)
+                if (clash != null) Text(
+                    "Overlaps ${clash.title} (${clash.start} – ${clash.end}). The day view adjusts around classes and prayers.",
+                    color = MaterialTheme.colorScheme.error
+                )
                 if (initial.id != 0L) TextButton({ if (confirm) onDelete(); confirm = true }) {
                     Text(if (confirm) "Tap again to delete" else "Delete")
                 }

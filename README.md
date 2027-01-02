@@ -3,6 +3,8 @@
 Shows your daily routine on the wallpaper and reminds you when each activity starts. Works offline.
 
 - Tap an activity to edit or delete it; **Add** creates one.
+- **Classes** shows the whole week of classes; tap one to edit it.
+- **Prayer times**: set them and the linked activities move to match. Classes stay where they are.
 - The wallpaper (home and lock screen) lists today's routine, highlights the current item and dims finished ones.
 - Each activity can notify at its start time and optionally some minutes before.
 

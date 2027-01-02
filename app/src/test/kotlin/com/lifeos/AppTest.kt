@@ -6,8 +6,10 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.lifeos.domain.Prayer
 import com.lifeos.domain.Seed
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +27,21 @@ class AppTest {
         val changed = Seed.entries.take(2).map { it.copy(title = "Edited ${it.id}", remindBefore = 5) }
         Store(context).save(changed)
         assertEquals(changed, Store(context).entries())
+    }
+
+    @Test fun prayerTimesAreSavedAndMoveTheRoutine() {
+        val store = Store(context)
+        store.savePrayerTimes(store.prayerTimes() + (Prayer.FAJR to LocalTime.of(5, 30)))
+        assertEquals(LocalTime.of(5, 30), Store(context).prayerTimes()[Prayer.FAJR])
+        assertEquals(LocalTime.of(5, 50), Store(context).entries().first { it.title == "Quran recitation" }.start)
+    }
+
+    @Test fun routineSavedByVersionOneIsUpgraded() {
+        context.getSharedPreferences("lifeos", Context.MODE_PRIVATE).edit().putString(
+            "entries",
+            """[{"id":1,"title":"Tahajjud","detail":"","start":"04:35","end":"05:05","days":[6],"notify":true,"before":0}]"""
+        ).commit()
+        assertEquals("Prayer - I", Store(context).entries().single().title)
     }
 
     @Test fun schedulingTwiceDoesNotDuplicate() {
