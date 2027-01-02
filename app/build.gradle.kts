@@ -11,8 +11,8 @@ android {
         applicationId = "com.lifeos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.1.0"
+        versionCode = 6
+        versionName = "1.2.0"
     }
     // Fixed key so a newer build installs over the old one and keeps its data.
     signingConfigs {

@@ -4,6 +4,13 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val twelveHour = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+
+/** 12-hour text with AM or PM. Times are still stored in 24-hour form. */
+fun LocalTime.pretty(): String = format(twelveHour)
 
 /** Prayer times the user sets. Linked activities move when these change. */
 enum class Prayer(val label: String, val default: LocalTime) {
@@ -83,7 +90,7 @@ object Routine {
         (0 until days).flatMap { offset ->
             val date = now.toLocalDate().plusDays(offset.toLong())
             forDate(entries, date).filter { it.notify }.flatMap { e ->
-                val range = "${e.start} – ${e.end}" + if (e.detail.isBlank()) "" else " · ${e.detail}"
+                val range = "${e.start.pretty()} – ${e.end.pretty()}" + if (e.detail.isBlank()) "" else " · ${e.detail}"
                 val start = Alert("start:$date:${e.id}", date.atTime(e.start), e.title, "Starting now · $range")
                 if (e.remindBefore <= 0) listOf(start) else listOf(
                     Alert("soon:$date:${e.id}", date.atTime(e.start).minusMinutes(e.remindBefore.toLong()),

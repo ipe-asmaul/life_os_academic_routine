@@ -57,6 +57,13 @@ class RoutineTest {
         assertEquals(LocalTime.of(18, 45), lectures.end)
     }
 
+    @Test fun timesReadAsTwelveHour() {
+        assertEquals("12:00 AM", LocalTime.MIDNIGHT.pretty())
+        assertEquals("12:15 PM", LocalTime.of(12, 15).pretty())
+        assertEquals("5:25 PM", LocalTime.of(17, 25).pretty())
+        assertTrue(Routine.alerts(Seed.entries, at(8, 0)).first().body.contains("9:00 AM – 9:50 AM"))
+    }
+
     @Test fun oldSavedRoutineIsUpgraded() {
         fun old(title: String) = Upgrade.from1(Seed.entries.first().copy(title = title, kind = Kind.ACTIVITY, follows = null))
         assertEquals("Prayer - I", old("Tahajjud").title)

@@ -28,6 +28,7 @@ import com.lifeos.domain.Entry
 import com.lifeos.domain.Kind
 import com.lifeos.domain.Prayer
 import com.lifeos.domain.Routine
+import com.lifeos.domain.pretty
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -43,7 +44,6 @@ private val colors = darkColorScheme(
 
 private val week = (0L..6L).map { DayOfWeek.SATURDAY.plus(it) }
 private fun DayOfWeek.short() = name.take(3).lowercase().replaceFirstChar { it.uppercase() }
-private fun parse(text: String): LocalTime? = runCatching { LocalTime.parse(text.trim().padStart(5, '0')) }.getOrNull()
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,7 +104,7 @@ private fun RoutineScreen() {
                     val date = generateSequence(LocalDate.now(Sync.zone)) { it.plusDays(1) }.first { it.dayOfWeek == day }
                     items(Routine.forDate(entries, date), key = { it.id }) { shown ->
                         val stored = entries.first { it.id == shown.id }
-                        EntryRow(shown, if (shown.start != stored.start) " · moved from ${stored.start}" else "") {
+                        EntryRow(shown, if (shown.start != stored.start) " · moved from ${stored.start.pretty()}" else "") {
                             editing = stored
                         }
                     }
@@ -155,7 +155,7 @@ private fun EntryRow(e: Entry, note: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
         Text(e.title, style = MaterialTheme.typography.titleMedium)
         Text(
-            "${e.start} – ${e.end}" + (if (e.detail.isBlank()) "" else " · ${e.detail}") +
+            "${e.start.pretty()} – ${e.end.pretty()}" + (if (e.detail.isBlank()) "" else " · ${e.detail}") +
                 (if (e.notify) "" else " · muted") + note,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -163,28 +163,43 @@ private fun EntryRow(e: Entry, note: String, onClick: () -> Unit) {
     HorizontalDivider()
 }
 
+/** Shows a time as 12-hour text and opens an AM/PM picker when tapped. */
+@Composable
+private fun TimeField(label: String, time: LocalTime, onChange: (LocalTime) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f))
+        Text(time.pretty())
+    }
+    if (open) {
+        val state = rememberTimePickerState(time.hour, time.minute, is24Hour = false)
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(label) },
+            text = { TimeInput(state) },
+            confirmButton = { TextButton({ onChange(LocalTime.of(state.hour, state.minute)); open = false }) { Text("OK") } },
+            dismissButton = { TextButton({ open = false }) { Text("Cancel") } }
+        )
+    }
+}
+
 @Composable
 private fun PrayerTimes(store: Store, onSaved: () -> Unit) {
-    var texts by remember { mutableStateOf(store.prayerTimes().mapValues { it.value.toString() }) }
-    val parsed = texts.mapValues { parse(it.value) }
-    val times = if (parsed.values.any { it == null }) null else parsed.mapValues { it.value!! }
-    val ordered = times != null && Routine.inOrder(times)
+    var times by remember { mutableStateOf(store.prayerTimes()) }
+    val ordered = Routine.inOrder(times)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Text(
-            "Use 24-hour time. Prayers and the activities linked to them move to match. Classes do not move.",
+            "Tap a time to change it. Prayers and the activities linked to them move to match. Classes do not move.",
             Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Prayer.values().forEach { p ->
-            OutlinedTextField(
-                texts.getValue(p), { texts = texts + (p to it) }, Modifier.fillMaxWidth(),
-                label = { Text(p.label) }, singleLine = true, isError = parsed.getValue(p) == null
-            )
+            TimeField(p.label, times.getValue(p)) { times = times + (p to it) }
         }
-        if (times != null && !ordered) {
+        if (!ordered) {
             Text("Each time must be later than the one above it.", color = MaterialTheme.colorScheme.error)
         }
-        Button({ store.savePrayerTimes(times!!); onSaved() }, enabled = ordered) { Text("Save prayer times") }
+        Button({ store.savePrayerTimes(times); onSaved() }, enabled = ordered) { Text("Save prayer times") }
     }
 }
 
@@ -194,18 +209,16 @@ private fun EditDialog(
 ) {
     var title by remember { mutableStateOf(initial.title) }
     var detail by remember { mutableStateOf(initial.detail) }
-    var from by remember { mutableStateOf(initial.start.toString()) }
-    var to by remember { mutableStateOf(initial.end.toString()) }
+    var start by remember { mutableStateOf(initial.start) }
+    var end by remember { mutableStateOf(initial.end) }
     var days by remember { mutableStateOf(initial.days) }
     var notify by remember { mutableStateOf(initial.notify) }
     var before by remember { mutableStateOf(initial.remindBefore.toString()) }
     var confirm by remember { mutableStateOf(false) }
     var follows by remember { mutableStateOf(initial.follows) }
 
-    val start = parse(from)
-    val end = parse(to)
     val minutes = before.toIntOrNull()?.takeIf { it in 0..180 }
-    val result = if (title.isNotBlank() && days.isNotEmpty() && start != null && end != null && start < end && minutes != null)
+    val result = if (title.isNotBlank() && days.isNotEmpty() && start < end && minutes != null)
         initial.copy(title = title.trim(), detail = detail.trim(), start = start, end = end, days = days, notify = notify, remindBefore = minutes, follows = follows)
     else null
     val clash = result?.let { Routine.overlapping(all, it) }
@@ -220,9 +233,9 @@ private fun EditDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(detail, { detail = it }, label = { Text("Detail (optional)") }, singleLine = true)
-                OutlinedTextField(from, { from = it }, label = { Text("Start (24-hour, 14:30)") }, singleLine = true, isError = start == null)
-                OutlinedTextField(to, { to = it }, label = { Text("End (24-hour)") }, singleLine = true,
-                    isError = end == null || (start != null && end <= start))
+                TimeField("Start", start) { start = it }
+                TimeField("End", end) { end = it }
+                if (end <= start) Text("End must be after start.", color = MaterialTheme.colorScheme.error)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     week.forEach { d -> FilterChip(d in days, { days = if (d in days) days - d else days + d }, label = { Text(d.short()) }) }
                 }
@@ -240,7 +253,7 @@ private fun EditDialog(
                 OutlinedTextField(before, { before = it }, label = { Text("Also remind minutes before (0 = off)") },
                     singleLine = true, isError = minutes == null)
                 if (clash != null) Text(
-                    "Overlaps ${clash.title} (${clash.start} – ${clash.end}). The day view adjusts around classes and prayers.",
+                    "Overlaps ${clash.title} (${clash.start.pretty()} – ${clash.end.pretty()}). The day view adjusts around classes and prayers.",
                     color = MaterialTheme.colorScheme.error
                 )
                 if (initial.id != 0L) TextButton({ if (confirm) onDelete(); confirm = true }) {
